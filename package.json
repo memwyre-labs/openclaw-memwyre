@@ -1,0 +1,66 @@
+{
+  "name": "@memwyre/openclaw-plugin",
+  "version": "2.1.0",
+  "description": "Official OpenClaw memory plugin for Memwyre persistent memory, semantic recall, and redacted session capture.",
+  "type": "module",
+  "main": "dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "openclaw.plugin.json",
+    "banner.png",
+    "README.md"
+  ],
+  "keywords": [
+    "openclaw",
+    "plugin",
+    "memory",
+    "memwyre",
+    "knowledge-base",
+    "context",
+    "mcp"
+  ],
+  "author": "Memwyre <support@memwyre.tech>",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/memwyre-labs/openclaw-memwyre.git"
+  },
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "runtimeExtensions": [
+      "./dist/index.js"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.3.24-beta.2",
+      "minGatewayVersion": "2026.3.24-beta.2"
+    },
+    "build": {
+      "openclawVersion": "2026.5.12",
+      "pluginSdkVersion": "2026.5.12"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.3.24-beta.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "openclaw": ">=2026.5.12",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

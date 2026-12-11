@@ -1,0 +1,69 @@
+{
+  "id": "openclaw-plugin",
+  "name": "Memwyre",
+  "description": "Persistent memory, direct prompt recall, and redacted session capture for OpenClaw, powered by Memwyre.",
+  "version": "2.1.0",
+  "kind": "memory",
+  "contracts": {
+    "tools": [
+      "save_memory",
+      "search_memwyre",
+      "memwyre_context",
+      "memwyre_inbox"
+    ]
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "apiKey": {
+        "type": "string",
+        "description": "Your Memwyre API Key (starts with bv_sk_ or mw_sk_). Falls back to MEMWYRE_API_KEY or ~/.memwyre/credentials.json."
+      },
+      "hostUrl": {
+        "type": "string",
+        "description": "Memwyre API base URL",
+        "default": "https://api.memwyre.tech"
+      },
+      "workspaceName": {
+        "type": "string",
+        "description": "Optional explicit Memwyre workspace/project name override"
+      },
+      "autoRecall": {
+        "type": "boolean",
+        "description": "Automatically inject relevant Memwyre context during before_prompt_build",
+        "default": true
+      },
+      "autoCapture": {
+        "type": "boolean",
+        "description": "Automatically capture redacted session deltas on agent_end and session_end",
+        "default": true
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "uiHints": {
+    "apiKey": {
+      "label": "API Key",
+      "placeholder": "bv_sk_... or mw_sk_...",
+      "sensitive": true
+    },
+    "hostUrl": {
+      "label": "API URL",
+      "placeholder": "https://api.memwyre.tech"
+    },
+    "workspaceName": {
+      "label": "Workspace Name",
+      "placeholder": "default"
+    },
+    "autoRecall": {
+      "label": "Auto-Recall Context"
+    },
+    "autoCapture": {
+      "label": "Auto-Capture Sessions"
+    }
+  }
+}
