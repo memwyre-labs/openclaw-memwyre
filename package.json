@@ -1,6 +1,6 @@
 {
   "name": "@memwyre/openclaw-plugin",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Official OpenClaw memory plugin for Memwyre persistent memory, semantic recall, and redacted session capture.",
   "type": "module",
   "main": "dist/index.js",

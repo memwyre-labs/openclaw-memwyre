@@ -2,7 +2,7 @@
   "id": "openclaw-plugin",
   "name": "Memwyre",
   "description": "Persistent memory, direct prompt recall, and redacted session capture for OpenClaw, powered by Memwyre.",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "kind": "memory",
   "contracts": {
     "tools": [

@@ -2,7 +2,7 @@
 
 Official OpenClaw (`>= 2026.3.24-beta.2` / `2026.5.12`) persistent memory plugin powered by **Memwyre**.
 
-## Capabilities (v2.1.2)
+## Capabilities (v2.1.3)
 - **`kind: "memory"` + `contracts.tools` + `activation.onStartup`**: First-class OpenClaw 2026 SDK manifest and `definePluginEntry` registration with `api.registrationMode === "full"` hook guarding.
 - **Agent Tools**: `save_memory`, `search_memwyre`, `memwyre_context`, `memwyre_inbox`.
 - **Lifecycle Hooks**:

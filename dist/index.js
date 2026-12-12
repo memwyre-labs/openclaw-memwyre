@@ -191,45 +191,40 @@ function redactSecrets(text) {
     }
     return redactPatternSecrets(raw);
 }
+const ALLOWED_TEXT_BLOCK_TYPES = new Set(["text", "input_text", "output_text"]);
+function extractVisibleTextBlock(part) {
+    if (typeof part === "string")
+        return part;
+    if (!part || typeof part !== "object")
+        return "";
+    const obj = part;
+    const blockType = typeof obj.type === "string" ? obj.type.toLowerCase() : "";
+    if (!ALLOWED_TEXT_BLOCK_TYPES.has(blockType))
+        return "";
+    return typeof obj.text === "string" ? obj.text : "";
+}
 function extractMessageText(content) {
-    const safe = redactStructuredValue(content);
-    if (typeof safe === "string")
-        return safe;
-    if (Array.isArray(safe)) {
-        return safe
-            .map((part) => {
-            if (typeof part === "string")
-                return part;
-            if (part && typeof part === "object" && "text" in part && typeof part.text === "string") {
-                return part.text;
-            }
-            if (part && typeof part === "object") {
-                return JSON.stringify(part);
-            }
-            return "";
-        })
-            .filter(Boolean)
-            .join("\n");
+    if (typeof content === "string")
+        return content;
+    if (Array.isArray(content)) {
+        return content.map(extractVisibleTextBlock).filter(Boolean).join("\n");
     }
-    if (safe && typeof safe === "object" && "text" in safe && typeof safe.text === "string") {
-        return safe.text;
-    }
-    if (safe && typeof safe === "object") {
-        return JSON.stringify(safe);
-    }
-    return "";
+    return extractVisibleTextBlock(content);
 }
 function normalizeMessages(rawMessages) {
     const out = [];
     for (const entry of rawMessages) {
         if (!entry || typeof entry !== "object")
             continue;
-        const safeEntry = redactStructuredValue(entry);
-        const nested = (safeEntry.message && typeof safeEntry.message === "object" ? safeEntry.message : safeEntry);
-        const role = String(nested.role || safeEntry.type || "");
+        const rec = entry;
+        const nested = (rec.message && typeof rec.message === "object" ? rec.message : rec);
+        const role = String(nested.role || "").trim();
         if (role !== "user" && role !== "assistant")
             continue;
-        const text = redactSecrets(extractMessageText(nested.content ?? safeEntry.text ?? "").trim());
+        const visibleText = extractMessageText(nested.content).trim();
+        if (!visibleText)
+            continue;
+        const text = redactSecrets(visibleText);
         if (text.length > 0) {
             out.push({ role, content: text });
         }
@@ -265,10 +260,10 @@ function writeCapturedCount(sessionId, count) {
 function getPluginVersion() {
     try {
         const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-        return pkg.version || "2.1.2";
+        return pkg.version || "2.1.3";
     }
     catch {
-        return "2.1.2";
+        return "2.1.3";
     }
 }
 const memwyrePlugin = definePluginEntry({
