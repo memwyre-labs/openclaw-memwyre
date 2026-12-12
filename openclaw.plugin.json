@@ -2,7 +2,7 @@
   "id": "openclaw-plugin",
   "name": "Memwyre",
   "description": "Persistent memory, direct prompt recall, and redacted session capture for OpenClaw, powered by Memwyre.",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "kind": "memory",
   "contracts": {
     "tools": [
@@ -43,8 +43,8 @@
       },
       "autoCapture": {
         "type": "boolean",
-        "description": "Automatically capture redacted session deltas on agent_end and session_end",
-        "default": true
+        "description": "Opt-in: send redacted current-session conversation deltas (user/assistant text) to Memwyre (hostUrl) on agent_end/session_end. Pattern redaction is defense-in-depth; avoid sharing secrets in chat.",
+        "default": false
       }
     },
     "required": [],
@@ -71,7 +71,7 @@
       "label": "Auto-Recall Semantic Query"
     },
     "autoCapture": {
-      "label": "Auto-Capture Sessions"
+      "label": "Opt-In Session Capture"
     }
   }
 }

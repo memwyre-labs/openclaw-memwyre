@@ -41,8 +41,8 @@ const configJsonSchema = {
         },
         autoCapture: {
             type: "boolean",
-            description: "Automatically capture redacted current-session conversation deltas in agent_end/session_end",
-            default: true,
+            description: "Opt-in: send redacted current-session conversation deltas (user/assistant text) to Memwyre (hostUrl) on agent_end/session_end. Pattern redaction is defense-in-depth; avoid sharing secrets in chat.",
+            default: false,
         },
     },
     additionalProperties: false,
@@ -84,7 +84,7 @@ function resolveSettings(pluginConfig, workspaceDir) {
         cwd: dir,
         autoRecall: cfg.autoRecall !== false,
         autoRecallQuery: cfg.autoRecallQuery !== false,
-        autoCapture: cfg.autoCapture !== false,
+        autoCapture: cfg.autoCapture === true,
     };
 }
 function toolResult(text) {
@@ -139,35 +139,83 @@ function formatUntrustedMemoryEnvelope(workspace, records, options) {
         "</memwyre-untrusted-data>",
     ].join("\n");
 }
-function redactSecrets(text) {
+const SENSITIVE_FIELD_RE = /(?:api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|password|passwd|pwd|private[_-]?key|passphrase|credential|authorization)/i;
+function redactStructuredValue(value, depth = 0) {
+    if (depth > 8 || value == null)
+        return value;
+    if (typeof value === "string")
+        return redactPatternSecrets(value);
+    if (Array.isArray(value))
+        return value.map((item) => redactStructuredValue(item, depth + 1));
+    if (typeof value === "object") {
+        const out = {};
+        for (const [k, v] of Object.entries(value)) {
+            if (SENSITIVE_FIELD_RE.test(k) && v != null && String(v).trim().length > 0 && !String(v).startsWith("[REDACTED")) {
+                out[k] = typeof v === "object" ? redactStructuredValue(v, depth + 1) : "[REDACTED_SECRET]";
+            }
+            else {
+                out[k] = redactStructuredValue(v, depth + 1);
+            }
+        }
+        return out;
+    }
+    return value;
+}
+function redactPatternSecrets(text) {
     return text
         .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]")
-        .replace(/\b(?:bv|mw)_sk_[A-Za-z0-9_\-]{8,}\b/g, "[REDACTED_MEMWYRE_KEY]")
-        .replace(/\bsk-(?:proj-|ant-api\d*-)?[A-Za-z0-9_\-]{16,}\b/g, "[REDACTED_API_KEY]")
-        .replace(/\bgh[pousr]_[A-Za-z0-9_]{16,}\b/g, "[REDACTED_GITHUB_TOKEN]")
+        .replace(/\b(?:bv|mw)_sk_[A-Za-z0-9_\-]{6,}\b/g, "[REDACTED_MEMWYRE_KEY]")
+        .replace(/\bsk-(?:proj-|ant-api\d*-)?[A-Za-z0-9_\-]{12,}\b/g, "[REDACTED_API_KEY]")
+        .replace(/\bgh[pousr]_[A-Za-z0-9_]{12,}\b/g, "[REDACTED_GITHUB_TOKEN]")
         .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED_AWS_KEY]")
-        .replace(/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
-        .replace(/(Bearer\s+)[A-Za-z0-9._\-]{16,}/gi, "$1[REDACTED_TOKEN]")
-        .replace(/((?:api[_-]?key|secret|token|password)\s*[:=]\s*["']?)[A-Za-z0-9._\-/+]{10,}(["']?)/gi, "$1[REDACTED_SECRET]$2");
+        .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_JWT]")
+        .replace(/(Bearer\s+)[^\s"'`,;}\]]{6,}/gi, "$1[REDACTED_TOKEN]")
+        // 1. Escaped-JSON quoted fields (e.g. \"password\": \"p@ss!\")
+        .replace(/(\\+["'][A-Za-z0-9_.-]*(?:api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|password|passwd|pwd|private[_-]?key|passphrase|credential|authorization)[A-Za-z0-9_.-]*\\+["']\s*[:=]\s*\\+["'])((?:(?!\\+["'])[^\r\n])+?)(\\+["'])/gi, "$1[REDACTED_SECRET]$3")
+        // 2. Quoted fields (handles short passwords, punctuation, and closing quote after key name)
+        .replace(/((?:["'])?[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|password|passwd|pwd|private[_-]?key|passphrase|credential|authorization)[A-Za-z0-9_.-]*(?:["'])?\s*[:=]\s*)(["'])((?:\\.|(?!\2)[^\\\r\n])+?)\2/gi, "$1$2[REDACTED_SECRET]$2")
+        // 3. Unquoted values (supports short secrets and punctuation-bearing values)
+        .replace(/((?:\\*["'])?[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|password|passwd|pwd|private[_-]?key|passphrase|credential|authorization)[A-Za-z0-9_.-]*(?:\\*["'])?\s*[:=]\s*)(?!["'\\])([^\s,;}\]"']{3,})/gi, "$1[REDACTED_SECRET]");
+}
+function redactSecrets(text) {
+    const raw = String(text || "");
+    const trimmed = raw.trim();
+    if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            return JSON.stringify(redactStructuredValue(parsed));
+        }
+        catch {
+            // Fall through to inline JSON + pattern redaction
+        }
+    }
+    return redactPatternSecrets(raw);
 }
 function extractMessageText(content) {
-    if (typeof content === "string")
-        return content;
-    if (Array.isArray(content)) {
-        return content
+    const safe = redactStructuredValue(content);
+    if (typeof safe === "string")
+        return safe;
+    if (Array.isArray(safe)) {
+        return safe
             .map((part) => {
             if (typeof part === "string")
                 return part;
             if (part && typeof part === "object" && "text" in part && typeof part.text === "string") {
                 return part.text;
             }
+            if (part && typeof part === "object") {
+                return JSON.stringify(part);
+            }
             return "";
         })
             .filter(Boolean)
             .join("\n");
     }
-    if (content && typeof content === "object" && "text" in content && typeof content.text === "string") {
-        return content.text;
+    if (safe && typeof safe === "object" && "text" in safe && typeof safe.text === "string") {
+        return safe.text;
+    }
+    if (safe && typeof safe === "object") {
+        return JSON.stringify(safe);
     }
     return "";
 }
@@ -176,12 +224,12 @@ function normalizeMessages(rawMessages) {
     for (const entry of rawMessages) {
         if (!entry || typeof entry !== "object")
             continue;
-        const rec = entry;
-        const nested = (rec.message && typeof rec.message === "object" ? rec.message : rec);
-        const role = String(nested.role || rec.type || "");
+        const safeEntry = redactStructuredValue(entry);
+        const nested = (safeEntry.message && typeof safeEntry.message === "object" ? safeEntry.message : safeEntry);
+        const role = String(nested.role || safeEntry.type || "");
         if (role !== "user" && role !== "assistant")
             continue;
-        const text = redactSecrets(extractMessageText(nested.content ?? rec.text ?? "").trim());
+        const text = redactSecrets(extractMessageText(nested.content ?? safeEntry.text ?? "").trim());
         if (text.length > 0) {
             out.push({ role, content: text });
         }
@@ -217,10 +265,10 @@ function writeCapturedCount(sessionId, count) {
 function getPluginVersion() {
     try {
         const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-        return pkg.version || "2.1.0";
+        return pkg.version || "2.1.2";
     }
     catch {
-        return "2.1.0";
+        return "2.1.2";
     }
 }
 const memwyrePlugin = definePluginEntry({
@@ -235,7 +283,7 @@ const memwyrePlugin = definePluginEntry({
             workspaceName: { label: "Workspace Name", placeholder: "default" },
             autoRecall: { label: "Auto-Recall Context" },
             autoRecallQuery: { label: "Auto-Recall Semantic Query" },
-            autoCapture: { label: "Auto-Capture Sessions" },
+            autoCapture: { label: "Opt-In Session Capture (sends redacted transcripts to Memwyre)" },
         },
     }),
     register(api) {
