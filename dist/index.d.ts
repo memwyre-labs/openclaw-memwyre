@@ -3,7 +3,8 @@
  *
  * Provides:
  *   - Tools: save_memory, search_memwyre, memwyre_context, memwyre_inbox
- *   - Hooks: before_prompt_build (returns prependContext), agent_end & session_end (delta capture + redaction)
+ *   - Hooks: before_prompt_build (returns untrusted-bounded prependContext),
+ *            agent_end & session_end (current-session delta capture + redaction)
  */
 declare const memwyrePlugin: {
     id: string;

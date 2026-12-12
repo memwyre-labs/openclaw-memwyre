@@ -2,7 +2,7 @@
   "id": "openclaw-plugin",
   "name": "Memwyre",
   "description": "Persistent memory, direct prompt recall, and redacted session capture for OpenClaw, powered by Memwyre.",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "kind": "memory",
   "contracts": {
     "tools": [
@@ -33,7 +33,12 @@
       },
       "autoRecall": {
         "type": "boolean",
-        "description": "Automatically inject relevant Memwyre context during before_prompt_build",
+        "description": "Automatically inject bounded workspace facts and memories during before_prompt_build",
+        "default": true
+      },
+      "autoRecallQuery": {
+        "type": "boolean",
+        "description": "Allow sending redacted search queries derived from prompts via POST body during auto-recall",
         "default": true
       },
       "autoCapture": {
@@ -61,6 +66,9 @@
     },
     "autoRecall": {
       "label": "Auto-Recall Context"
+    },
+    "autoRecallQuery": {
+      "label": "Auto-Recall Semantic Query"
     },
     "autoCapture": {
       "label": "Auto-Capture Sessions"
